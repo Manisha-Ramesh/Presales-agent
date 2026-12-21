@@ -22,7 +22,19 @@ def load():
             history=cur.fetchall_arrow().to_pandas()
     return proposals,history
 st.sidebar.title('DataPattern')
-page=st.sidebar.radio('Navigation',['Dashboard','Proposal history'],label_visibility='collapsed')
+from settings import load_settings, render_settings, PAGES
+try:
+    prefs=load_settings(email)
+except Exception:
+    st.error('Settings unavailable. Run Phase 14 setup and check permissions.'); st.stop()
+if st.session_state.get('settings_identity') != email:
+    for key in ('navigation','industry_filter'):
+        st.session_state.pop(key,None)
+    st.session_state['settings_identity']=email
+page=st.sidebar.radio('Navigation',PAGES+['Settings'],index=PAGES.index(prefs['default_page']),key='navigation',label_visibility='collapsed')
+if page=='Settings':
+    render_settings(email,role,prefs)
+    st.stop()
 st.title('Pre-Sales Intelligence' if page=='Dashboard' else 'Proposal history')
 st.caption('Enterprise proposal analytics • Databricks')
 try:
@@ -30,10 +42,11 @@ try:
 except Exception as e:
     st.error('Unable to load proposal tables. Check warehouse configuration and app permissions.')
     st.stop()
-p['created_at']=pd.to_datetime(p['created_at'],utc=True,errors='coerce')
+p['created_at']=pd.to_datetime(p['created_at'],utc=True,errors='coerce').dt.tz_convert(prefs['timezone'])
 p['date']=p['created_at'].dt.date
 p['industry']=p['industry'].fillna('Not recorded')
-industries=st.sidebar.multiselect('Industry',sorted(p.industry.unique()))
+industry_options=sorted(p.industry.unique())
+industries=st.sidebar.multiselect('Industry',industry_options,default=[prefs['default_industry']] if prefs['default_industry'] in industry_options else [],key='industry_filter')
 valid=p.date.dropna()
 if not valid.empty:
     dates=st.sidebar.date_input('Date range',(valid.min(),valid.max()))
@@ -49,8 +62,8 @@ if page=='Dashboard':
     if p.empty: st.info('No proposals match the selected filters.')
     else:
         a,b=st.columns(2)
-        trend=p.groupby('date').proposal_id.nunique().reset_index(name='Proposals')
-        a.plotly_chart(px.line(trend,x='date',y='Proposals',markers=True,title='Daily proposal activity',color_discrete_sequence=[NAVY]),use_container_width=True)
+        trend=p.assign(period=p['date'] if prefs['trend_granularity']=='Daily' else p.created_at.dt.strftime('%Y-%m')).groupby('period').proposal_id.nunique().reset_index(name='Proposals')
+        a.plotly_chart(px.line(trend,x='period',y='Proposals',markers=True,title=prefs['trend_granularity']+' proposal activity',color_discrete_sequence=[NAVY]),use_container_width=True)
         ind=p.groupby('industry').proposal_id.nunique().reset_index(name='Proposals').sort_values('Proposals',ascending=False)
         b.plotly_chart(px.pie(ind,names='industry',values='Proposals',hole=.6,title='Industry distribution',color_discrete_sequence=[NAVY,'#49779b','#92b4ce',ORANGE,'#c7d9e8']),use_container_width=True)
         a,b=st.columns(2)
