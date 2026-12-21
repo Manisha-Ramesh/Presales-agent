@@ -31,7 +31,11 @@ if st.session_state.get('settings_identity') != email:
     for key in ('navigation','industry_filter'):
         st.session_state.pop(key,None)
     st.session_state['settings_identity']=email
-page=st.sidebar.radio('Navigation',PAGES+['Settings'],index=PAGES.index(prefs['default_page']),key='navigation',label_visibility='collapsed')
+page=st.sidebar.radio('Navigation',PAGES+(['Create New Proposal'] if role in ('admin','analyst') else [])+['Settings'],index=PAGES.index(prefs['default_page']),key='navigation',label_visibility='collapsed')
+if page=='Create New Proposal':
+    from integration import create_page
+    create_page(role)
+    st.stop()
 if page=='Settings':
     render_settings(email,role,prefs)
     st.stop()
@@ -81,3 +85,7 @@ if role in ('admin','analyst'):
 if page=='Proposal history':
     st.subheader('Document versions')
     st.dataframe(h.sort_values('created_at',ascending=False),hide_index=True,use_container_width=True)
+
+    if not h.empty:
+        from integration import downloads
+        downloads(st.selectbox('Select proposal for download', sorted(h.proposal_id.unique())))

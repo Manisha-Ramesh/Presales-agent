@@ -2,3 +2,5 @@ command: ['streamlit', 'run', 'app.py', '--server.address=0.0.0.0']
 env:
   - name: DATABRICKS_WAREHOUSE_ID
     valueFrom: sql-warehouse
+  - name: PROPOSAL_MODEL_ENDPOINT
+    value: databricks-meta-llama-3-3-70b-instruct

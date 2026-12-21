@@ -3,3 +3,6 @@ pandas>=2,<3
 plotly>=5,<7
 databricks-sdk>=0.40
 databricks-sql-connector[pyarrow]>=4,<5
+reportlab>=4,<5
+python-docx>=1,<2
+pillow>=10
