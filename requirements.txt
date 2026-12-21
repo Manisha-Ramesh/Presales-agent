@@ -1,0 +1,5 @@
+streamlit>=1.40,<2
+pandas>=2,<3
+plotly>=5,<7
+databricks-sdk>=0.40
+databricks-sql-connector[pyarrow]>=4,<5

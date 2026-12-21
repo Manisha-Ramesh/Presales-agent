@@ -1,0 +1,67 @@
+import os
+import pandas as pd
+import streamlit as st
+import plotly.express as px
+from databricks import sql
+from databricks.sdk.core import Config
+
+st.set_page_config(page_title='DataPattern | Pre-Sales Intelligence', layout='wide')
+NAVY='#123B60'; ORANGE='#F58220'
+st.markdown('''<style>[data-testid="stSidebar"] {background:#123B60;} [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] {color:white;} h1,h2,h3 {color:#123B60;} [data-testid="stMetric"] {border:1px solid #dce5ed;border-radius:10px;padding:16px;} .stDownloadButton button {border-color:#123B60;color:#123B60;}</style>''',unsafe_allow_html=True)
+@st.cache_data(ttl=60, show_spinner=False)
+def load():
+    cfg=Config()
+    warehouse=os.environ['DATABRICKS_WAREHOUSE_ID']
+    with sql.connect(server_hostname=cfg.host.replace('https://','').rstrip('/'), http_path=f'/sql/1.0/warehouses/{warehouse}', credentials_provider=lambda:cfg.authenticate) as conn:
+        with conn.cursor() as cur:
+            cur.execute('SELECT proposal_id, client_name, project_title, industry, created_at, proposal_json FROM workspace.presales.generated_proposal_json')
+            proposals=cur.fetchall_arrow().to_pandas()
+            cur.execute('SELECT proposal_id, version, created_date, created_at, status FROM workspace.presales.proposal_document_history')
+            history=cur.fetchall_arrow().to_pandas()
+    return proposals,history
+st.sidebar.title('DataPattern')
+page=st.sidebar.radio('Navigation',['Dashboard','Proposal history'],label_visibility='collapsed')
+st.title('Pre-Sales Intelligence' if page=='Dashboard' else 'Proposal history')
+st.caption('Enterprise proposal analytics • Databricks')
+try:
+    p,h=load()
+except Exception as e:
+    st.error('Unable to load proposal tables. Check warehouse configuration and app permissions.')
+    st.code(str(e)); st.stop()
+p['created_at']=pd.to_datetime(p['created_at'],utc=True,errors='coerce')
+p['date']=p['created_at'].dt.date
+p['industry']=p['industry'].fillna('Not recorded')
+industries=st.sidebar.multiselect('Industry',sorted(p.industry.unique()))
+valid=p.date.dropna()
+if not valid.empty:
+    dates=st.sidebar.date_input('Date range',(valid.min(),valid.max()))
+    if len(dates)==2: p=p[p.date.between(*dates)]
+if industries: p=p[p.industry.isin(industries)]
+q=st.sidebar.text_input('Search client or project')
+if q: p=p[p.client_name.fillna('').str.contains(q,case=False,regex=False)|p.project_title.fillna('').str.contains(q,case=False,regex=False)]
+h=h[h.proposal_id.isin(p.proposal_id)]
+stored=h[h.status=='stored']
+if page=='Dashboard':
+    cols=st.columns(4)
+    for c,(label,value) in zip(cols,[('Proposals',p.proposal_id.nunique()),('Clients',p.client_name.nunique()),('Industries',p.industry.nunique()),('Stored proposals',stored.proposal_id.nunique())]): c.metric(label,value)
+    if p.empty: st.info('No proposals match the selected filters.')
+    else:
+        a,b=st.columns(2)
+        trend=p.groupby('date').proposal_id.nunique().reset_index(name='Proposals')
+        a.plotly_chart(px.line(trend,x='date',y='Proposals',markers=True,title='Daily proposal activity',color_discrete_sequence=[NAVY]),use_container_width=True)
+        ind=p.groupby('industry').proposal_id.nunique().reset_index(name='Proposals').sort_values('Proposals',ascending=False)
+        b.plotly_chart(px.pie(ind,names='industry',values='Proposals',hole=.6,title='Industry distribution',color_discrete_sequence=[NAVY,'#49779b','#92b4ce',ORANGE,'#c7d9e8']),use_container_width=True)
+        a,b=st.columns(2)
+        a.plotly_chart(px.bar(ind,x='Proposals',y='industry',orientation='h',title='Proposals by industry',color_discrete_sequence=[NAVY]).update_yaxes(autorange='reversed'),use_container_width=True)
+        n=p.proposal_id.nunique(); s=stored.proposal_id.nunique()
+        b.plotly_chart(px.bar(pd.DataFrame({'Status':['Stored','Awaiting storage'],'Count':[s,n-s]}),x='Status',y='Count',title='Document storage coverage',color_discrete_sequence=[NAVY]),use_container_width=True)
+        st.subheader('Monthly activity')
+        monthly=p.assign(Month=p.created_at.dt.strftime('%Y-%m')).groupby('Month').proposal_id.nunique().reset_index(name='Proposals')
+        st.plotly_chart(px.bar(monthly,x='Month',y='Proposals',color_discrete_sequence=[NAVY]),use_container_width=True)
+st.subheader('Recent proposals' if page=='Dashboard' else 'Filtered proposals')
+view=p[['proposal_id','client_name','project_title','industry','created_at']].sort_values('created_at',ascending=False)
+st.dataframe(view,hide_index=True,use_container_width=True)
+st.download_button('Export proposal history CSV',view.to_csv(index=False).encode(),'proposal_history.csv','text/csv')
+if page=='Proposal history':
+    st.subheader('Document versions')
+    st.dataframe(h.sort_values('created_at',ascending=False),hide_index=True,use_container_width=True)
