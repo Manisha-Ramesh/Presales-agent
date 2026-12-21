@@ -6,15 +6,17 @@ from databricks import sql
 from databricks.sdk.core import Config
 
 st.set_page_config(page_title='DataPattern | Pre-Sales Intelligence', layout='wide')
+from auth import require_user
+email, role = require_user()
+st.sidebar.caption(email + ' | ' + role)
 NAVY='#123B60'; ORANGE='#F58220'
 st.markdown('''<style>[data-testid="stSidebar"] {background:#123B60;} [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] {color:white;} h1,h2,h3 {color:#123B60;} [data-testid="stMetric"] {border:1px solid #dce5ed;border-radius:10px;padding:16px;} .stDownloadButton button {border-color:#123B60;color:#123B60;}</style>''',unsafe_allow_html=True)
-@st.cache_data(ttl=60, show_spinner=False)
 def load():
     cfg=Config()
     warehouse=os.environ['DATABRICKS_WAREHOUSE_ID']
     with sql.connect(server_hostname=cfg.host.replace('https://','').rstrip('/'), http_path=f'/sql/1.0/warehouses/{warehouse}', credentials_provider=lambda:cfg.authenticate) as conn:
         with conn.cursor() as cur:
-            cur.execute('SELECT proposal_id, client_name, project_title, industry, created_at, proposal_json FROM workspace.presales.generated_proposal_json')
+            cur.execute('SELECT proposal_id, client_name, project_title, industry, created_at FROM workspace.presales.generated_proposal_json')
             proposals=cur.fetchall_arrow().to_pandas()
             cur.execute('SELECT proposal_id, version, created_date, created_at, status FROM workspace.presales.proposal_document_history')
             history=cur.fetchall_arrow().to_pandas()
@@ -27,7 +29,7 @@ try:
     p,h=load()
 except Exception as e:
     st.error('Unable to load proposal tables. Check warehouse configuration and app permissions.')
-    st.code(str(e)); st.stop()
+    st.stop()
 p['created_at']=pd.to_datetime(p['created_at'],utc=True,errors='coerce')
 p['date']=p['created_at'].dt.date
 p['industry']=p['industry'].fillna('Not recorded')
@@ -61,7 +63,8 @@ if page=='Dashboard':
 st.subheader('Recent proposals' if page=='Dashboard' else 'Filtered proposals')
 view=p[['proposal_id','client_name','project_title','industry','created_at']].sort_values('created_at',ascending=False)
 st.dataframe(view,hide_index=True,use_container_width=True)
-st.download_button('Export proposal history CSV',view.to_csv(index=False).encode(),'proposal_history.csv','text/csv')
+if role in ('admin','analyst'):
+    st.download_button('Export proposal history CSV',view.to_csv(index=False).encode(),'proposal_history.csv','text/csv')
 if page=='Proposal history':
     st.subheader('Document versions')
     st.dataframe(h.sort_values('created_at',ascending=False),hide_index=True,use_container_width=True)
