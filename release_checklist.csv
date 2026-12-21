@@ -1,0 +1,14 @@
+test,expected,actual,status
+Authentication,Authorized account enters app; unregistered and inactive accounts denied,,NOT RUN
+Proxy security,Direct access and forged identity headers cannot bypass authenticated proxy,,NOT RUN
+RBAC,Viewer cannot generate or export CSV; analyst can generate,,NOT RUN
+Settings,Two users save different preferences and retain them across sessions,,NOT RUN
+Dashboard,Counts reconcile to SQL; date and industry filters work,,NOT RUN
+Generation,Synthetic request generates all eight sections and diagrams,,NOT RUN
+PDF,"Open downloaded PDF; inspect logo, cover, contents, pagination and diagrams",,NOT RUN
+DOCX,Open downloaded DOCX; inspect content and diagrams,,NOT RUN
+Persistence,New session retrieves same proposal and both files,,NOT RUN
+Failure recovery,Test endpoint or storage failure in isolated test environment; reconcile partial writes,,NOT RUN
+Permissions,App principal has only necessary grants; no credentials in source,,NOT RUN
+Data isolation,Confirm shared visibility is approved or block release,,NOT RUN
+Deployment,Pilot user opens deployed URL and completes workflow,,NOT RUN

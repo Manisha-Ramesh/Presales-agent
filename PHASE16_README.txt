@@ -1,0 +1,6 @@
+PHASE 16 — RELEASE CANDIDATE / NOT PRODUCTION CERTIFIED
+1. Import 16_final_validation.py into Databricks and Run all. Fix failed checks before continuing. No writes are performed by this notebook.
+2. Deploy the included Phase 15 app files using the existing authenticated Databricks Apps proxy, SQL warehouse resource key sql-warehouse, and an available model endpoint in app.yaml. Do not expose Streamlit directly: auth trusts the proxy email header. Follow PHASE15_README.txt and README.txt for grants. Do not upload credentials.
+3. Use synthetic requirements to execute every test in release_checklist.csv. Record actual results. Inspect PDF and DOCX visually, including logo, pagination and diagrams. Verify the app service principal independently of the notebook identity.
+4. Restrict access to a pilot group. All authorized roles can view proposal metadata/documents; no client-level isolation. Storage writes are not atomic; reconcile partial failures before retrying. No production approval until these risks are accepted or remediated, and all tests pass. No independent OTP or separate Save Proposal feature. Phase 15 application source is unchanged.
+5. Rollback: redeploy previous known-good source; preserve Delta tables and volume. Do not drop tables. Investigate failed writes with administrator access.
